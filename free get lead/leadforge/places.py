@@ -1,8 +1,8 @@
 """Google Places API (v1) client.
 
 Two-phase on purpose:
-  phase 1  text search with the cheaper field set, filter out anyone who
-           already has a website / is below the rating bar
+  phase 1  text search with the cheaper field set, filter out anyone below
+           the rating bar (and, in website mode, anyone who has a website)
   phase 2  place details (the expensive Atmosphere tier: reviews, vibe
            attributes) for ONLY the leads that survived phase 1
 
@@ -164,6 +164,7 @@ class PlacesClient:
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": USER_AGENT})
         self.requests_made = 0
+        self.skipped_known = 0  # results dropped because the tracker marks them finished
 
     # ------------------------------------------------------------------ geo
     def geocode(self, location: str) -> tuple[float, float, str]:
@@ -396,9 +397,11 @@ class PlacesClient:
                 )
             )
 
-        hours = (details.get("regularOpeningHours") or {}).get("weekdayDescriptions", []) or []
+        opening = details.get("regularOpeningHours") or {}
+        hours = opening.get("weekdayDescriptions", []) or []
         if hours:
             lead.hours = list(hours)
+        lead.hours_periods = list(opening.get("periods", []) or [])
 
         if not lead.price_level:
             lead.price_level = PRICE_LABELS.get(details.get("priceLevel", ""), "")
@@ -431,6 +434,7 @@ class PlacesClient:
         max_leads: int = 25,
         only_without_website: bool = True,
         skip_closed: bool = True,
+        skip_ids: set[str] | None = None,
         progress: Callable[[str, float], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> list[Lead]:
@@ -485,6 +489,9 @@ class PlacesClient:
                     seen.add(pid)
                     scanned += 1
                     tile_new += 1
+                    if skip_ids and pid in skip_ids:
+                        self.skipped_known += 1
+                        continue  # already worked in the tracker - don't pay for it again
 
                     lead = self._lead_from_place(place)
 

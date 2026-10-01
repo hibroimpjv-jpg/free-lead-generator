@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 
 from .models import Lead
+from .receptionist import mine_web_pain, opportunity_score, owner_from_text
 
 DDG_URL = "https://html.duckduckgo.com/html/"
 BING_URL = "https://www.bing.com/search"
@@ -247,11 +248,30 @@ class Enricher:
             lead.phone = max(counts.items(), key=lambda kv: kv[1])[0]
             lead.phone_source = "web"
 
+    def _find_receptionist_signals(self, lead: Lead, base: str) -> None:
+        """Who owns the practice, and do people complain about the phones online?"""
+        if not lead.owner_name:
+            html = self._search(f"{base} DDS OR DMD dentist owner")
+            name = owner_from_text(TAG_RE.sub(" ", html)) if html else ""
+            if name:
+                lead.owner_name, lead.owner_source = name, "web"
+
+        html = self._search(f'{base} reviews "voicemail" OR "never answer" OR "on hold" OR "call back"')
+        if html:
+            lead.web_pain = mine_web_pain(TAG_RE.sub(" ", html))
+        lead.opportunity = opportunity_score(lead)
+
     # ------------------------------------------------------------- per-lead
-    def enrich(self, lead: Lead) -> Lead:
+    def enrich(self, lead: Lead, receptionist: bool = False) -> Lead:
         parts = [x.strip() for x in lead.address.split(",") if x.strip()]
         where = lead.city or (parts[-2] if len(parts) >= 2 else "")
         base = f'"{lead.name}" {where}'.strip()
+
+        if receptionist:
+            try:
+                self._find_receptionist_signals(lead, base)
+            except Exception:
+                pass  # same rule as below - a miss just leaves the fields blank
 
         try:
             html = self._search(f"{base} facebook instagram")
@@ -282,6 +302,7 @@ class Enricher:
         workers: int = 3,
         progress: Callable[[str, float], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
+        receptionist: bool = False,
     ) -> None:
         total = len(leads)
         if not total:
@@ -289,7 +310,7 @@ class Enricher:
         done = 0
 
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            futures = {pool.submit(self.enrich, lead): lead for lead in leads}
+            futures = {pool.submit(self.enrich, lead, receptionist): lead for lead in leads}
             for future in as_completed(futures):
                 done += 1
                 lead = futures[future]

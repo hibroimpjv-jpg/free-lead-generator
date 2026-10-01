@@ -10,20 +10,52 @@ from typing import Any
 
 APP_DIR_NAME = "LeadForge"
 
+MODE_WEBSITE = "Website leads"
+MODE_RECEPTIONIST = "AI Receptionist"
+MODES = (MODE_RECEPTIONIST, MODE_WEBSITE)
+
+# What switching mode resets the search sliders to. Receptionist mode wants
+# busy offices (lots of reviews) and does NOT care whether they have a site.
+MODE_PRESETS: dict[str, dict[str, Any]] = {
+    MODE_RECEPTIONIST: {
+        "business_type": "Dentist",
+        "min_rating": 3.5,
+        "min_reviews": 40,
+        "only_without_website": False,
+    },
+    MODE_WEBSITE: {
+        "business_type": "Coffee Shop",
+        "min_rating": 4.2,
+        "min_reviews": 15,
+        "only_without_website": True,
+    },
+}
+
 DEFAULTS: dict[str, Any] = {
+    "mode": MODE_RECEPTIONIST,
     "api_key": "",
-    "business_type": "Coffee Shop",
+    "business_type": "Dentist",
     "location": "",
     "radius_km": 15.0,
-    "min_rating": 4.2,
-    "min_reviews": 15,
+    "min_rating": 3.5,
+    "min_reviews": 40,
     "max_leads": 25,
-    "only_without_website": True,
+    "only_without_website": False,
     "enrich_socials": True,
     "skip_closed": True,
+    "hide_worked": True,
     "extra_notes": "",
     "last_export_dir": "",
     "prompt_style": "Full build brief",
+    # sales settings (AI receptionist pitch + ROI pages)
+    "your_name": "",
+    "company": "",
+    "demo_number": "",
+    "monthly_price": 297.0,
+    "patient_value": 800.0,
+    "calls_per_day": 25,
+    "missed_pct": 15.0,
+    "new_patient_pct": 10.0,
 }
 
 
@@ -50,6 +82,10 @@ def load() -> dict[str, Any]:
             stored = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
             if isinstance(stored, dict):
                 cfg.update({k: v for k, v in stored.items() if k in DEFAULTS})
+                if "mode" not in stored:
+                    # Config from before modes existed: start in the new
+                    # receptionist mode with its filters, not the old website ones.
+                    cfg.update(MODE_PRESETS[MODE_RECEPTIONIST])
     except (OSError, ValueError):
         pass  # corrupt or unreadable config -> fall back to defaults
     return cfg

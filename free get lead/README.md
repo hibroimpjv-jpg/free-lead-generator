@@ -1,12 +1,76 @@
 # LeadForge
 
-Finds highly-rated local businesses that **have no website**, pulls their contact
-details, and writes you a ready-to-paste AI prompt that builds each one a website
-matched to their actual vibe and reviews.
+Finds local businesses from Google Maps and gives you everything you need to cold call them.
+It has two modes (switch at the top of the window):
 
-Built for people who cold call businesses to sell them a website.
+- **AI Receptionist** (default) - finds **dental offices that are losing phone calls** and
+  arms you to sell them an AI receptionist: who to ask for, the reviews where patients
+  complain nobody answers, when their phones go dark, an ROI pitch, a ready-to-load voice
+  agent prompt for your demo line, and a call tracker.
+- **Website leads** - finds highly-rated businesses that **have no website** and writes a
+  ready-to-paste AI prompt that builds each one a site matched to their reviews.
 
 ![LeadForge](leadforge.png)
+
+---
+
+## AI Receptionist mode
+
+Built for selling an AI receptionist to dentists. Almost every dental office **has** a
+website, so this mode turns the "no website" filter off and ranks offices by how likely
+they are to be missing calls instead.
+
+### What it finds for every office
+
+| | Where it comes from |
+|---|---|
+| **Opportunity score (0-100)** | Review volume (busy office = lots of calls) + phone complaints + hours gaps + whether you have a phone number and an owner name. Results are sorted best-first. |
+| **Phone complaints** | Review sentences like *"nobody answers"*, *"left two voicemails and never heard back"*, *"on hold forever"*, *"hard to get an appointment"*. Your best opener. "Nobody answers" quotes are ranked above "rude front desk" ones (don't insult their staff to the owner). |
+| **When the phones go dark** | From the Google hours: closed weekends, closes for lunch, closes early, no evening hours, and how many of the 168 hours a week the office is closed. |
+| **Who to ask for** | The doctor's name, from the business name (*"Sarah Chen, DDS"*), the reviews (*"Dr. Patel was so gentle"*), or a web search. Names from reviews may be an associate rather than the owner - the app tells you where each name came from. |
+
+Turn on **Find owner, email & phone complaints** to also search the web for the owner's
+name and for complaints on other review sites (marked *verify before quoting*).
+
+### The tabs
+
+- **Overview** - the office, who to ask for, phone complaints, hours gaps
+- **Call script** - gatekeeper lines, the owner pitch built around *their* complaint or hours,
+  ROI math, the live-demo close, objection handling (front desk, robots, HIPAA, price,
+  answering service), and a follow-up email
+- **AI prompt** - a system prompt for a voice agent (Vapi, Retell, Bland, Synthflow...)
+  pre-loaded with this office's name, hours, address, doctor and services. Load it into
+  your demo agent before you dial, then on the call: *"Call this number - it'll answer as
+  your office."*
+- **ROI** - lost-revenue estimate + **Save ROI page**: an interactive one-page calculator,
+  personalised for the office, to attach to your follow-up email. The owner drags the
+  sliders to their own numbers.
+- **Tracker** - log every call (No answer / Gatekeeper / Callback / Demo booked / Not
+  interested / Closed - won / Do not call), notes, and a callback time
+- **Reviews** - the raw Google reviews
+
+### Sales settings (top right)
+
+Your name, company, **demo line number**, monthly price, and the ROI assumptions (calls per
+day, % missed, % of missed calls that were a lost new patient, value of a new patient).
+They fill in the script, ROI tab and ROI pages. The defaults are deliberately conservative
+placeholders - use the owner's real numbers when they give them to you.
+
+### Never call the same office twice
+
+The tracker is saved on your machine (`%APPDATA%\LeadForge\tracker.json`) and keyed by the
+Google place, so it carries across searches. Search the same area next week and every office
+shows its status. **Skip offices I've finished** drops anyone marked Not interested /
+Closed - won / Do not call before LeadForge pays for their details. **Pipeline** (top right)
+lists every office you've ever logged, callbacks due first, with CSV export. The app tells you
+on startup when callbacks are due.
+
+### HIPAA
+
+The generated receptionist prompt only books appointments and takes messages, and tells the
+agent not to collect more than it needs. Whether your setup is HIPAA compliant depends on
+your voice platform (e.g. whether it signs a BAA) - the call script leaves that answer for
+you to fill in honestly.
 
 ---
 
@@ -99,7 +163,7 @@ and no website is a much better call than a 4.2 with 12.
 
 **How many leads** — 5 to 200. It stops as soon as it has that many.
 
-**Only businesses with NO website** — the whole point. Leave it on. Turn it off if you
+**Only businesses with NO website** — the whole point in website mode. AI Receptionist mode turns it off (dentists nearly all have a site). Turn it off if you
 want to see everyone in an area.
 
 **Find email / Facebook / Instagram** — adds roughly a second per lead. Worth it: for a
@@ -109,11 +173,12 @@ business with no website, its Facebook page usually *is* its website.
 Good for things like *"include an online ordering section"* or *"match the style of
 their Instagram"*.
 
-### The four tabs
+### The tabs (website mode)
 
 - **Overview** — everything about the lead, plus buttons to open Maps / socials, copy the phone
-- **Website prompt** — the generated brief. **Copy prompt** → paste into any AI builder
+- **AI prompt** — the generated website brief. **Copy prompt** → paste into any AI builder
 - **Call script** — an opener written around *this* business's rating and category, with objection handling
+- **Tracker** — log the call outcome, same as in receptionist mode
 - **Reviews** — the raw Google reviews so you can reference one on the call
 
 Click any column header to sort. Double-click a row to open it in Google Maps.
@@ -130,7 +195,9 @@ Changing the style regenerates the prompts for every lead in the list.
 
 ### Exports
 
-**Export everything** writes a timestamped folder containing:
+**Export everything** writes a timestamped folder. In AI Receptionist mode it holds
+`leads.csv`, `leads.json`, `call-sheet.html` (owner, complaints, hours gaps, script, prompt and
+a link to each office's ROI page), `receptionist-prompts/` and `roi-pages/`. In website mode:
 
 ```
 coffee-shop-austin-tx_2026-08-28_2043/
@@ -199,9 +266,12 @@ leadforge/
 ├── models.py           Lead + Review dataclasses
 ├── config.py           settings in %APPDATA%/LeadForge
 ├── places.py           Google Places API client, two-phase search, geo tiling
-├── enrich.py           email / social / fallback-phone discovery
+├── enrich.py           email / social / fallback-phone / owner discovery
 ├── promptgen.py        archetype profiles, review mining, prompt + pitch writers
-├── exporter.py         CSV / JSON / HTML call sheet / prompt files
+├── receptionist.py     AI receptionist mode: complaints, hours gaps, owner, score, script, ROI
+├── roipage.py          the interactive ROI calculator page
+├── tracker.py          call tracker / pipeline (tracker.json)
+├── exporter.py         CSV / JSON / HTML call sheet / prompt files / ROI pages
 └── ui/app.py           CustomTkinter desktop UI
 ```
 

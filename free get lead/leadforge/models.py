@@ -20,7 +20,7 @@ class Review:
 
 @dataclass
 class Lead:
-    """One business we might sell a website to."""
+    """One business we might sell a website or an AI receptionist to."""
 
     place_id: str = ""
     name: str = ""
@@ -38,6 +38,7 @@ class Lead:
     lng: float = 0.0
     business_status: str = ""
     hours: list[str] = field(default_factory=list)
+    hours_periods: list[dict[str, Any]] = field(default_factory=list)  # raw Places periods
     attributes: list[str] = field(default_factory=list)
     summary: str = ""               # Google editorial summary
     reviews: list[Review] = field(default_factory=list)
@@ -57,6 +58,16 @@ class Lead:
     highlights: list[str] = field(default_factory=list)
     prompt: str = ""
     notes: str = ""
+
+    # AI receptionist mode
+    owner_name: str = ""            # "Dr. Patel" - who to ask for on the call
+    owner_source: str = ""          # "reviews" | "business name" | "web" | ""
+    phone_pain: list[str] = field(default_factory=list)      # review lines about missed calls
+    web_pain: list[str] = field(default_factory=list)        # same, from web search snippets
+    hours_gaps: list[str] = field(default_factory=list)      # "closed Saturday & Sunday", ...
+    closed_hours_week: int = 0      # hours a week nobody is in the office
+    opportunity: int = 0            # 0-100 AI receptionist fit
+    receptionist_prompt: str = ""
 
     @property
     def has_website(self) -> bool:
@@ -117,5 +128,12 @@ class Lead:
             "Popular Items": ", ".join(self.menu_items),
             "Highlights": " | ".join(self.highlights),
             "Notes": self.notes,
+            "Owner / Doctor": self.owner_name,
+            "Owner Source": self.owner_source,
+            "Opportunity": self.opportunity,
+            "Phone Complaints": " | ".join(self.phone_pain + self.web_pain),
+            "After-hours Gaps": " | ".join(self.hours_gaps),
+            "Closed Hours / Week": self.closed_hours_week,
             "AI Website Prompt": self.prompt,
+            "AI Receptionist Prompt": self.receptionist_prompt,
         }
